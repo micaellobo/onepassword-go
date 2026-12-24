@@ -44,6 +44,14 @@ func Example() {
 	// Output: app
 }
 
+func ExampleNewConnect() {
+	_, err := onepassword.NewConnect("https://connect.example.com", "the-token",
+		onepassword.WithRequestTimeout(3*time.Second),
+		onepassword.WithAttempts(6))
+	fmt.Println(err)
+	// Output: <nil>
+}
+
 func ExampleClient_Resolve_notFound() {
 	server := newServer() // in a real program, a 1Password Connect server
 	defer server.Close()
