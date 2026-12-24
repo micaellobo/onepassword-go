@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -107,9 +108,9 @@ func unstartedConnect(t *testing.T, b broken) *fakeConnect {
 }
 
 // newClient waits only a moment before it tries again.
-func newClient(t *testing.T, address, token string) *Client {
+func newClient(t *testing.T, address, token string, options ...Option) *Client {
 	t.Helper()
-	c, err := NewConnect(address, token)
+	c, err := NewConnect(address, token, options...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -203,6 +204,18 @@ func TestNewConnect(t *testing.T) {
 	}
 	if c, _ := NewConnect("https://connect.example.com", token); c.http.Timeout != 10*time.Second || c.wait != time.Second {
 		t.Errorf("time limit %s, first wait %s", c.http.Timeout, c.wait)
+	}
+	for want, bad := range map[string][]Option{
+		"the time for one request must be more than zero": {WithRequestTimeout(0), WithRequestTimeout(-time.Second)},
+		"the number of attempts must be at least 1":       {WithAttempts(0), WithAttempts(-1)},
+	} {
+		for _, option := range bad {
+			c, err := NewConnect("https://connect.example.com", token, option)
+			checkError(t, err, want)
+			if c != nil {
+				t.Errorf("a client in spite of: %v", err)
+			}
+		}
 	}
 	for _, bad := range []string{"", "marker marker", "marker\n", "marker\x7f", "markeré"} {
 		_, err := NewConnect("https://connect.example.com", bad)
@@ -412,9 +425,11 @@ func silent(_ http.ResponseWriter, r *http.Request, _ int) bool {
 
 func TestTimeout(t *testing.T) {
 	connect := newConnect(t, silent)
-	c := newClient(t, connect.URL, token)
-	c.http.Timeout = 50 * time.Millisecond
-	_, err := c.Resolve(t.Context(), "op://example/database/password")
+	c := newClient(t, connect.URL, token, WithRequestTimeout(50*time.Millisecond))
+	// With the default limit, this deadline would end the first request.
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	_, err := c.Resolve(ctx, "op://example/database/password")
 	checkError(t, err, "op://example/database/password: 1Password Connect cannot be reached: context deadline exceeded")
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Error("not context.DeadlineExceeded")
@@ -422,6 +437,47 @@ func TestTimeout(t *testing.T) {
 	if asked := connect.requests(); len(asked) != 4 {
 		t.Errorf("requests: %s", asked)
 	}
+}
+
+func TestAttempts(t *testing.T) {
+	for _, attempts := range []int{1, 2, 6} {
+		connect := newConnect(t, status(500))
+		_, err := newClient(t, connect.URL, token, WithAttempts(attempts)).Resolve(t.Context(), "op://example/database/password")
+		checkError(t, err, "op://example/database/password: 1Password Connect answers with status 500")
+		if asked := connect.requests(); len(asked) != attempts {
+			t.Errorf("%d requests, want %d", len(asked), attempts)
+		}
+	}
+}
+
+type transport func(*http.Request) (*http.Response, error)
+
+func (f transport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// The clock of synctest jumps over each wait, but only without a real connection.
+func TestWaits(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c, err := NewConnect("https://connect.example.com", token, WithAttempts(8))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var waits []time.Duration
+		last := time.Now()
+		c.http.Transport = transport(func(*http.Request) (*http.Response, error) {
+			waits = append(waits, time.Since(last))
+			last = time.Now()
+			return &http.Response{StatusCode: http.StatusBadGateway, Body: http.NoBody}, nil
+		})
+		_, err = c.Resolve(t.Context(), "op://example/database/password")
+		checkError(t, err, "op://example/database/password: 1Password Connect answers with status 502")
+		want := []time.Duration{0, 1, 2, 4, 8, 16, 30, 30}
+		for i := range want {
+			want[i] *= time.Second
+		}
+		if !slices.Equal(waits, want) {
+			t.Errorf("waits: %s\nwant:  %s", waits, want)
+		}
+	})
 }
 
 func TestStop(t *testing.T) {

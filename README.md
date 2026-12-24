@@ -39,9 +39,19 @@ More is on [pkg.go.dev](https://pkg.go.dev/github.com/micaellobo/onepassword-go)
 
 ## Time limits
 
-`Resolve` sends three requests and keeps nothing for the next call. A request may take 10 seconds. It is sent up to four
-times when the server cannot be reached or fails, with waits of 1, 2 and 4 seconds. Set a deadline in the context to
-limit the whole call.
+`Resolve` sends three requests and keeps nothing for the next call. By default a request may take 10 seconds. It is sent
+up to four times when the server cannot be reached or fails, with waits of 1, 2 and 4 seconds. Set a deadline in the
+context to limit the whole call.
+
+Two options change the defaults:
+
+```go
+client, err := onepassword.NewConnect("https://connect.example.com", token,
+	onepassword.WithRequestTimeout(3*time.Second), // for one request
+	onepassword.WithAttempts(6))                   // in total, so 1 means no retries
+```
+
+With more attempts the wait keeps doubling, up to 30 seconds.
 
 Redirects are not followed, and the proxy settings in the environment are not used, so the token only goes to the
 address you gave. With an `http` address it travels unencrypted.

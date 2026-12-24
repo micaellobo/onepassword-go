@@ -26,7 +26,9 @@ import (
 )
 
 const (
-	requestTime = 10 * time.Second
+	requestTime = 10 * time.Second // unless WithRequestTimeout changes it
+	attempts    = 4                // unless WithAttempts changes it
+	longestWait = 30 * time.Second
 	answerSize  = 64 << 20 // bytes. A longer answer is cut, and then it is no valid JSON
 )
 
@@ -36,16 +38,34 @@ var ErrNotFound = errors.New("not found in 1Password")
 
 // Client reads secrets from 1Password. Create it with [NewConnect]. Several goroutines may use it at once.
 type Client struct {
-	address string        // scheme and host
-	token   func() string // a function, so that printing a Client never shows it
-	http    *http.Client
-	wait    time.Duration // before the second attempt. It doubles until the fourth and last one
+	address  string        // scheme and host
+	token    func() string // a function, so that printing a Client never shows it
+	http     *http.Client
+	attempts int
+	wait     time.Duration // before the second attempt. It doubles after each one, up to longestWait
+}
+
+// Option changes a default of [NewConnect].
+type Option func(*Client)
+
+// WithRequestTimeout sets how long one request may take, instead of 10 seconds. It must be more than zero.
+// It does not limit a whole call of [Client.Resolve]; a deadline in its context does.
+func WithRequestTimeout(d time.Duration) Option {
+	return func(c *Client) { c.http.Timeout = d }
+}
+
+// WithAttempts sets how often a request is sent in total when the server cannot be reached or fails, instead of four
+// times. It must be at least 1, which means no retries.
+func WithAttempts(n int) Option {
+	return func(c *Client) { c.attempts = n }
 }
 
 // NewConnect returns a client for the 1Password Connect server at an address such as https://connect.example.com.
 // It only checks the form of the address and the token, and sends nothing. With an http address the token
 // travels unencrypted, so use that only on a private network.
-func NewConnect(address, token string) (*Client, error) {
+//
+// A request may take 10 seconds and is sent up to four times, unless [WithRequestTimeout] or [WithAttempts] is given.
+func NewConnect(address, token string, options ...Option) (*Client, error) {
 	u, err := url.Parse(address)
 	if err != nil || u.Scheme != "https" && u.Scheme != "http" || u.Hostname() == "" || u.User != nil ||
 		strings.Trim(u.Path, "/") != "" || u.RawQuery != "" || u.Fragment != "" {
@@ -54,7 +74,7 @@ func NewConnect(address, token string) (*Client, error) {
 	if token == "" || strings.ContainsFunc(token, func(c rune) bool { return c <= ' ' || c > '~' }) {
 		return nil, errors.New("the token for 1Password Connect must be set, without spaces or line breaks")
 	}
-	return &Client{
+	c := &Client{
 		address: (&url.URL{Scheme: u.Scheme, Host: u.Host}).String(),
 		token:   func() string { return token },
 		http: &http.Client{
@@ -63,8 +83,19 @@ func NewConnect(address, token string) (*Client, error) {
 			// A redirect would send the token to another address.
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
-		wait: time.Second,
-	}, nil
+		attempts: attempts,
+		wait:     time.Second,
+	}
+	for _, option := range options {
+		option(c)
+	}
+	if c.http.Timeout <= 0 { // net/http would take 0 as no limit
+		return nil, errors.New("the time for one request must be more than zero")
+	}
+	if c.attempts < 1 {
+		return nil, errors.New("the number of attempts must be at least 1")
+	}
+	return c, nil
 }
 
 // entry is a vault with a name, an item with a title or a field with a label.
@@ -84,10 +115,12 @@ type entry struct {
 // Two items or fields with the same name are an error; the ID tells them apart. References with a section or a
 // query, such as ?attribute=otp, are not supported.
 //
-// Every call asks the server again, with three requests. A request may take 10 seconds, and is sent up to four times
-// when the server cannot be reached or fails. Set a deadline in ctx to limit the whole call, which can otherwise take
-// more than two minutes. The error then matches [context.DeadlineExceeded]. It also matches when the last
-// request takes more than 10 seconds.
+// Every call asks the server again, with three requests. By default a request may take 10 seconds, and is sent up to
+// four times when the server cannot be reached or fails; [WithRequestTimeout] and [WithAttempts] change that. The wait
+// before the next attempt is one second and then doubles, up to 30 seconds.
+//
+// Set a deadline in ctx to limit the whole call, which can otherwise take more than two minutes with the defaults.
+// The error then matches [context.DeadlineExceeded]. It also matches when the last attempt of a request takes too long.
 func (c *Client) Resolve(ctx context.Context, reference string) (string, error) {
 	names, err := splitReference(reference)
 	if err != nil {
@@ -171,7 +204,7 @@ func find(entries []entry, name string) (entry, error) {
 
 // ask tries again when the server cannot be reached or fails, for example because it is just starting.
 func (c *Client) ask(ctx context.Context, path string, answer any) error {
-	for attempt, wait := 1, c.wait; ; attempt, wait = attempt+1, wait*2 {
+	for attempt, wait := 1, c.wait; ; attempt, wait = attempt+1, min(wait*2, longestWait) {
 		body, status, err := c.get(ctx, path)
 		switch {
 		case err != nil:
@@ -187,7 +220,7 @@ func (c *Client) ask(ctx context.Context, path string, answer any) error {
 		default:
 			err = fmt.Errorf("1Password Connect answers with status %d", status)
 		}
-		if attempt < 4 && (status == 0 || status >= 500) {
+		if attempt < c.attempts && (status == 0 || status >= 500) {
 			select {
 			case <-ctx.Done():
 			case <-time.After(wait):
