@@ -1,0 +1,15 @@
+[tools]
+go = "1.27.5"
+golangci-lint = "2.16.0"
+"go:golang.org/x/vuln/cmd/govulncheck" = "1.11.0"
+
+[tasks.test]
+run = "go test -race ./..."
+
+[tasks.lint]
+run = [
+    'files=$(gofmt -l .); if [ -n "$files" ]; then echo "$files"; exit 1; fi',
+    "go vet ./...",
+    "golangci-lint run",
+    "govulncheck ./...",
+]
