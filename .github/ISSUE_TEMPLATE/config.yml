@@ -1,0 +1,5 @@
+blank_issues_enabled: true # for questions
+contact_links:
+  - name: Help with 1Password itself
+    url: https://www.1password.community
+    about: This library is unofficial. For 1Password accounts, apps or the Connect server, ask the 1Password community.

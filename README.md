@@ -1,5 +1,8 @@
 # onepassword-go
 
+[![Go Reference](https://pkg.go.dev/badge/github.com/micaellobo/onepassword-go.svg)](https://pkg.go.dev/github.com/micaellobo/onepassword-go)
+[![CI](https://github.com/micaellobo/onepassword-go/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/micaellobo/onepassword-go/actions/workflows/ci.yml)
+
 Unofficial, read-only 1Password secret references for Go.
 
 It reads `op://vault/item/field` from a [1Password Connect](https://www.1password.dev/connect) server and uses only the
@@ -8,6 +11,8 @@ standard library. This is not an official 1Password product.
 ```sh
 go get github.com/micaellobo/onepassword-go
 ```
+
+It needs Go 1.26 or newer. Before `v1.0.0` the public API may still change.
 
 ```go
 client, err := onepassword.NewConnect("https://connect.example.com", token)
@@ -46,19 +51,11 @@ limit the whole call.
 Redirects are not followed, and the proxy settings in the environment are not used, so the token only goes to the
 address you gave. With an `http` address it travels unencrypted.
 
-## Development
-
-With [mise](https://mise.jdx.dev):
-
-```sh
-mise install
-mise run lint
-mise run test
-```
-
-The tests use an imitation server and need no 1Password account.
-
 ## Contributing
 
-Issues and pull requests are welcome. The maintainer reviews and merges every one.
-Please open an issue before you work on a larger change.
+Issues and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to set up the project, run the
+checks and send a change. Please report a vulnerability in private, as [SECURITY.md](SECURITY.md) describes.
+
+## License
+
+[MIT](LICENSE)
