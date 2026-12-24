@@ -1,0 +1,64 @@
+# onepassword-go
+
+Unofficial, read-only 1Password secret references for Go.
+
+It reads `op://vault/item/field` from a [1Password Connect](https://www.1password.dev/connect) server and uses only the
+standard library. This is not an official 1Password product.
+
+```sh
+go get github.com/micaellobo/onepassword-go
+```
+
+```go
+client, err := onepassword.NewConnect("https://connect.example.com", token)
+if err != nil {
+	return err
+}
+ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+defer cancel()
+password, err := client.Resolve(ctx, "op://example/database/password")
+```
+
+The library does not read environment variables, so your program passes the address and the token.
+More is on [pkg.go.dev](https://pkg.go.dev/github.com/micaellobo/onepassword-go).
+
+## References
+
+- Each part is a name, in upper or lower case, or an ID.
+- Names are taken literally. They may contain spaces, and `%20` is not a space.
+- Use the ID when a name contains `/` or `?`, or when two items or fields have the same name.
+- Archived items do not count.
+- Sections (`op://vault/item/section/field`) and queries (`?attribute=otp`) are not supported.
+
+## Errors
+
+- `errors.Is(err, onepassword.ErrNotFound)`: there is no such item or field, or the field is empty.
+- `context.Canceled` and `context.DeadlineExceeded` also work with `errors.Is`.
+- No error contains a secret, the token or what the server answered. A valid reference is in the text, to help you find
+  the mistake.
+
+## Time limits
+
+`Resolve` sends three requests and keeps nothing for the next call. A request may take 10 seconds. It is sent up to four
+times when the server cannot be reached or fails, with waits of 1, 2 and 4 seconds. Set a deadline in the context to
+limit the whole call.
+
+Redirects are not followed, and the proxy settings in the environment are not used, so the token only goes to the
+address you gave. With an `http` address it travels unencrypted.
+
+## Development
+
+With [mise](https://mise.jdx.dev):
+
+```sh
+mise install
+mise run lint
+mise run test
+```
+
+The tests use an imitation server and need no 1Password account.
+
+## Contributing
+
+Issues and pull requests are welcome. The maintainer reviews and merges every one.
+Please open an issue before you work on a larger change.
