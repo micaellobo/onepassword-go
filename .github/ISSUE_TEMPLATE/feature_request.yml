@@ -1,0 +1,16 @@
+name: Feature request
+description: Suggest a change or an addition
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you want to do?
+      description: The problem you have, and how you solve it today.
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: What should the library do?
+      description: If it changes the public API, show how a program would use it.

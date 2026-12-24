@@ -1,0 +1,47 @@
+name: Bug report
+description: Something does not work as documented
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not include real secrets, tokens or server addresses.
+        Report a vulnerability [in private](https://github.com/micaellobo/onepassword-go/security/advisories/new) instead.
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened?
+      description: Include the full error text, with private names replaced.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Code that shows the problem
+      description: The smallest program or test you can make. No backticks needed.
+      render: go
+  - type: input
+    id: version
+    attributes:
+      label: Version of onepassword-go
+      description: The output of `go list -m github.com/micaellobo/onepassword-go`
+    validations:
+      required: true
+  - type: input
+    id: go
+    attributes:
+      label: Go version and system
+      description: The output of `go version`
+    validations:
+      required: true
+  - type: input
+    id: connect
+    attributes:
+      label: Version of 1Password Connect
+      description: If you know it
