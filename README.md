@@ -27,6 +27,8 @@ More is on [pkg.go.dev](https://pkg.go.dev/github.com/micaellobo/onepassword-go)
 - Each part is a name, in upper or lower case, or an ID.
 - Names are taken literally. They may contain spaces, and `%20` is not a space.
 - Use the ID when a name contains `/` or `?`, or when two items or fields have the same name.
+- A built-in field whose ID is also its label, such as `password`, wins over your own field with that label when you
+  write its exact ID.
 - Archived items do not count.
 - Sections (`op://vault/item/section/field`) and queries (`?attribute=otp`) are not supported.
 

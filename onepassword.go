@@ -112,8 +112,9 @@ type entry struct {
 //
 // Each part is the name, in upper or lower case, or the ID. Names are taken literally: they may contain spaces, and
 // %20 is not a space. Use the ID for a name that contains a slash or a question mark. Archived items do not count.
-// Two items or fields with the same name are an error; the ID tells them apart. References with a section or a
-// query, such as ?attribute=otp, are not supported.
+// Two items or fields with the same name are an error; the ID tells them apart. Only a built-in field whose ID is also
+// its label, such as password, wins over other fields with that label when the reference has its exact ID. References
+// with a section or a query, such as ?attribute=otp, are not supported.
 //
 // Every call asks the server again, with three requests. By default a request may take 10 seconds, and is sent up to
 // four times when the server cannot be reached or fails; [WithRequestTimeout] and [WithAttempts] change that. The wait
@@ -198,6 +199,12 @@ func find(entries []entry, name string) (entry, error) {
 		return entry{}, ErrNotFound
 	case 1:
 		return found[0], nil
+	}
+	// The built-in fields have IDs such as "password", so for them the ID cannot tell two apart.
+	for _, e := range found {
+		if e.ID == name && strings.EqualFold(e.Label, name) {
+			return e, nil
+		}
 	}
 	return entry{}, fmt.Errorf("1Password has %d with this name", len(found))
 }

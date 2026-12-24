@@ -34,15 +34,25 @@ var answers = map[string]string{
 		{"id": "vault4", "name": "twice"}, {"id": "vault5", "name": "Twice"}]`,
 	"/v1/vaults/vault1/items": `[
 		{"id": "old", "title": "database", "state": "ARCHIVED", "category": "LOGIN", "vault": {"id": "vault1"}},
+		{"id": "deleted", "title": "database", "state": "DELETED"},
 		{"id": "item1", "title": "database", "category": "LOGIN", "vault": {"id": "vault1"}},
 		{"id": "gone", "title": "retired", "state": "ARCHIVED", "category": "LOGIN", "vault": {"id": "vault1"}},
-		{"id": "item2", "title": "twice"}, {"id": "item3", "title": "Twice"}]`,
+		{"id": "item2", "title": "twice"}, {"id": "item3", "title": "Twice"},
+		{"id": "item4", "title": "login"}]`,
 	"/v1/vaults/vault1/items/item1": `{"id": "item1", "title": "database", "fields": [
 		{"id": "notesPlain", "type": "STRING", "purpose": "NOTES", "label": "notesPlain"},
 		{"id": "field1", "type": "CONCEALED", "label": "password", "value": ` + quoted(password) + `},
 		{"id": "field2", "type": "STRING", "label": "empty"},
 		{"id": "field3", "label": "twice", "value": "marker-3"},
 		{"id": "field4", "label": "Twice", "value": "marker-4", "section": {"id": "section1"}}]}`,
+	// The built-in fields have a word as their ID. The others are own fields.
+	"/v1/vaults/vault1/items/item4": `{"fields": [
+		{"id": "username", "label": "Username", "value": "marker-username"},
+		{"id": "field1", "label": "username", "value": "marker-own-username"},
+		{"id": "field2", "label": "Password", "value": "marker-own-password"},
+		{"id": "password", "label": "password", "value": "marker-password"},
+		{"id": "hostname", "label": "server", "value": "marker-server"},
+		{"id": "field3", "label": "hostname", "value": "marker-own-hostname"}]}`,
 	"/v1/vaults/vault2/items":       `[{"id": "item1", "title": "api"}]`,
 	"/v1/vaults/vault2/items/item1": `{"fields": [{"id": "field1", "label": "api key", "value": "marker-spaces"}]}`,
 	"/v1/vaults/vault3/items":       `[{"id": "item1", "title": "api"}]`,
@@ -159,6 +169,12 @@ func TestResolve(t *testing.T) {
 		"op://My vault/api/api key":      "marker-spaces",
 		"op://My%20vault/api/é":          "marker-percent",
 		"op://example/database/field4":   "marker-4", // its label is there twice
+		"op://example/login/username":    "marker-username",
+		"op://example/login/password":    "marker-password",
+		"op://example/login/field1":      "marker-own-username",
+		"op://example/login/field2":      "marker-own-password",
+		"op://example/login/server":      "marker-server",
+		"op://example/login/field3":      "marker-own-hostname",
 	} {
 		connect := newConnect(t, nil)
 		got, err := newClient(t, connect.URL+"/", token).Resolve(t.Context(), reference)
@@ -310,6 +326,8 @@ func TestFailures(t *testing.T) {
 		"two vaults": {reference: "op://twice/database/password", requests: 1, want: `vault "twice": 1Password has 2 with this name`},
 		"two items":  {reference: "op://example/twice/password", requests: 2, want: `item "twice": 1Password has 2 with this name`},
 		"two fields": {reference: "op://example/database/twice", requests: 3, want: `field "twice": 1Password has 2 with this name`},
+		"ID and label of two fields": {reference: "op://example/login/hostname", requests: 3,
+			want: `field "hostname": 1Password has 2 with this name`},
 
 		"refused token": {token: "marker-wrong", requests: 1, want: "1Password Connect refuses the token (status 401)"},
 		"no access":     {broken: status(403), requests: 1, want: "1Password Connect refuses the token (status 403)"},
