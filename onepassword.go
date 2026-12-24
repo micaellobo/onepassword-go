@@ -1,7 +1,8 @@
 // Package onepassword reads secrets from 1Password by their reference, such as op://vault/item/field.
 //
 // It reads from a 1Password Connect server and never creates, changes or deletes anything. It does not log and does
-// not read environment variables. No error contains a secret, the token or what the server answered.
+// not read environment variables. No error contains a secret, the token or what the server answered, except the names
+// in its certificate.
 //
 // This is not an official 1Password product.
 package onepassword
@@ -85,7 +86,8 @@ type entry struct {
 //
 // Every call asks the server again, with three requests. A request may take 10 seconds, and is sent up to four times
 // when the server cannot be reached or fails. Set a deadline in ctx to limit the whole call, which can otherwise take
-// more than two minutes. The error then matches [context.DeadlineExceeded].
+// more than two minutes. The error then matches [context.DeadlineExceeded]. It also matches when the last
+// request takes more than 10 seconds.
 func (c *Client) Resolve(ctx context.Context, reference string) (string, error) {
 	names, err := splitReference(reference)
 	if err != nil {
@@ -175,7 +177,7 @@ func (c *Client) ask(ctx context.Context, path string, answer any) error {
 		case err != nil:
 			err = fmt.Errorf("1Password Connect cannot be reached: %w", reason(err))
 		case status == http.StatusOK:
-			// The JSON error would quote the answer. And encoding/json would silently replace invalid UTF-8.
+			// The JSON error would quote the answer. And encoding/json would silently replace raw invalid UTF-8.
 			if !utf8.Valid(body) || json.Unmarshal(body, answer) != nil {
 				return errors.New("the server does not answer like 1Password Connect")
 			}

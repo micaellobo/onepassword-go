@@ -34,8 +34,8 @@ More is on [pkg.go.dev](https://pkg.go.dev/github.com/micaellobo/onepassword-go)
 
 - `errors.Is(err, onepassword.ErrNotFound)`: there is no such item or field, or the field is empty.
 - `context.Canceled` and `context.DeadlineExceeded` also work with `errors.Is`.
-- No error contains a secret, the token or what the server answered. A valid reference is in the text, to help you find
-  the mistake.
+- No error contains a secret, the token or what the server answered, except the names in its certificate. A valid
+  reference is in the text, to help you find the mistake.
 
 ## Time limits
 

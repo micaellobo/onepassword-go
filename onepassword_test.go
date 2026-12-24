@@ -201,6 +201,9 @@ func TestNewConnect(t *testing.T) {
 			t.Errorf("%q: %v %v", address, c, err)
 		}
 	}
+	if c, _ := NewConnect("https://connect.example.com", token); c.http.Timeout != 10*time.Second || c.wait != time.Second {
+		t.Errorf("time limit %s, first wait %s", c.http.Timeout, c.wait)
+	}
 	for _, bad := range []string{"", "marker marker", "marker\n", "marker\x7f", "markeré"} {
 		_, err := NewConnect("https://connect.example.com", bad)
 		checkError(t, err, "the token for 1Password Connect must be set, without spaces or line breaks")
@@ -298,7 +301,7 @@ func TestFailures(t *testing.T) {
 		"refused token": {token: "marker-wrong", requests: 1, want: "1Password Connect refuses the token (status 401)"},
 		"no access":     {broken: status(403), requests: 1, want: "1Password Connect refuses the token (status 403)"},
 		"wrong address": {broken: status(404), requests: 1, want: "1Password Connect answers with status 404"},
-		"server fails":  {broken: status(503), requests: 4, want: "1Password Connect answers with status 503"},
+		"server fails":  {broken: status(500), requests: 4, want: "1Password Connect answers with status 500"},
 
 		"no HTTP":       {broken: raw("marker\r\n\r\n"), requests: 4, want: unreachable + "no complete HTTP answer"},
 		"broken header": {broken: raw("HTTP/1.1 200 OK\r\nmarker\r\n\r\n"), requests: 4, want: unreachable + "no complete HTTP answer"},
