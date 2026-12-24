@@ -46,18 +46,18 @@ type Client struct {
 }
 
 // Option changes a default of [NewConnect].
-type Option func(*Client)
+type Option struct{ apply func(*Client) }
 
 // WithRequestTimeout sets how long one request may take, instead of 10 seconds. It must be more than zero.
 // It does not limit a whole call of [Client.Resolve]; a deadline in its context does.
 func WithRequestTimeout(d time.Duration) Option {
-	return func(c *Client) { c.http.Timeout = d }
+	return Option{func(c *Client) { c.http.Timeout = d }}
 }
 
 // WithAttempts sets how often a request is sent in total when the server cannot be reached or fails, instead of four
 // times. It must be at least 1, which means no retries.
 func WithAttempts(n int) Option {
-	return func(c *Client) { c.attempts = n }
+	return Option{func(c *Client) { c.attempts = n }}
 }
 
 // NewConnect returns a client for the 1Password Connect server at an address such as https://connect.example.com.
@@ -87,7 +87,7 @@ func NewConnect(address, token string, options ...Option) (*Client, error) {
 		wait:     time.Second,
 	}
 	for _, option := range options {
-		option(c)
+		option.apply(c)
 	}
 	if c.http.Timeout <= 0 { // net/http would take 0 as no limit
 		return nil, errors.New("the time for one request must be more than zero")
